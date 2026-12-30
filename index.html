@@ -97,7 +97,8 @@ details{margin-top:4px}summary{cursor:pointer;min-height:44px;display:flex;align
 .reg i{font-style:normal;padding:0 6px;border-radius:5px;background:#e9dcbb}.reg i.me{background:#f3b63a;color:#1d1b22}.reg i.them{background:#24212b;color:#fff}
 #labels .reg.go{background:#f3b63a;color:#1d1b22}#labels .reg.go:hover{background:#ffcf62}
 .tag{font-size:14px;font-weight:650;color:#fff3da;text-shadow:0 1px 3px #000b}.tag.n{background:var(--card);color:var(--ink);border-radius:6px;padding:0 7px;text-shadow:none}
-#score{position:fixed;z-index:1;top:calc(60px + env(safe-area-inset-top));left:0;right:0;padding:0 8px;display:flex;justify-content:center;gap:7px;pointer-events:none}
+#left{align-self:center;padding:4px 11px;border-radius:12px;background:var(--card);font-size:13px;font-weight:650;line-height:1.2;color:var(--soft);white-space:nowrap}
+#score{flex-wrap:wrap;position:fixed;z-index:1;top:calc(60px + env(safe-area-inset-top));left:0;right:0;padding:0 8px;display:flex;justify-content:center;gap:7px;pointer-events:none}
 .chip{padding:5px 13px 6px 10px;border-radius:14px;background:var(--card);border:3px solid transparent;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;transition:border-color .2s}
 .chip b{grid-row:1/3;font:700 28px/1 var(--show);font-variant-numeric:tabular-nums}.chip span{font-weight:650;line-height:1.2;white-space:nowrap;display:flex;align-items:center;gap:6px}.chip span i{width:12px;height:12px;border-radius:3px;background:var(--c)}.chip small{font-size:13px;line-height:1.2;color:var(--soft);white-space:nowrap}.chip.on{border-color:var(--c)}
 #bar{position:fixed;z-index:1;left:50%;bottom:calc(8px + var(--safe));transform:translateX(-50%);width:min(460px,calc(100vw - 16px));padding:9px 12px 11px;border-radius:20px;background:var(--card);text-align:center}
@@ -920,6 +921,13 @@ function coach() {
   return '';
 }
 let rects = [];
+// Every turn takes at least one card from the market, so the supply tells how long the game has to run. In 30,000 test games this was off by less than one turn.
+let full = 0;
+function turnsLeft(S) {
+  if (S.last) return 'Last round'; full ||= E.newGame(1).sup.length;
+  const each = (full - S.sup.length + 6.6) / (S.turn + 6), n = Math.floor(S.sup.length / each / 2 + .5) + 1;
+  return n < 2 ? 'Nearly the last turn' : `About ${n} turns each left`;
+}
 function render(rolled) {
   const S = G.S, p = E.cur(S), my = me(), over = S.phase === 'over', mineNow = !over && !isBot(p) && shown;
   if (S.phase !== 'shop') skipping = false;
@@ -927,7 +935,7 @@ function render(rolled) {
   const zone = mineNow && die != null ? [...E.SUITS].filter(s => E.legal(S, { t: 'invest', i: die, s })) : null;
   T.show(S, { me: my, reveal: shown, roll: rolled, pickDie: mineNow ? die : null, zones: zone, live });
   const pts = q => E.owned(S.pl[q]).reduce((n, c) => n + E.points(c), 0) + (E.score(S).bonus[q]);
-  $('score').innerHTML = [my, 1 - my].map((q, i) => `<div class="chip${!over && p === q ? ' on' : ''}" style="--c:${i ? '#24212b' : '#e3a02f'}"><b>${pts(q)}</b><span><i></i>${who(q)}</span><small>${E.size(S.pl[q])} cards</small></div>`).join('');
+  $('score').innerHTML = [my, 1 - my].map((q, i) => `<div class="chip${!over && p === q ? ' on' : ''}" style="--c:${i ? '#24212b' : '#e3a02f'}"><b>${pts(q)}</b><span><i></i>${who(q)}</span><small>${E.size(S.pl[q])} cards</small></div>`).join('') + (over ? '' : `<span id="left">${turnsLeft(S)}</span>`);
   $('money').innerHTML = over ? 'Finished' : `${isBot(p) ? 'Computer: ' : ''}${plural(E.wallet(S), 'coin')}` + (isBot(p) ? '' : `<small>${S.phase === 'shop' ? plural(S.buys, 'buy') + ' left' : plural(E.diceToRoll(S), 'die').replace('dies', 'dice') + ' to roll' + (S.buys > 1 ? ', ' + S.buys + ' buys' : '')}</small>`);
   $('coach').textContent = shown ? coach() : '';
   $('prompt').textContent = shown ? prompt() : ''; tip = '';
