@@ -168,15 +168,15 @@ html{touch-action:manipulation}
 </dialog>
 <dialog id="dRules" aria-labelledby="dRulesT">
   <div class="top"><h2 id="dRulesT">How to play</h2><button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-  <p>Buy cards to build a stronger deck, then switch to Jacks, Queens and Kings. They score points but do nothing in your hand. Most points when the supply runs out wins.</p>
+  <p>Buy cards to build a stronger deck, then switch to Jacks, Queens and Kings. They score points but do nothing in your hand. Leading regions on the board scores too. Most points when the supply runs out wins.</p>
   <dl>
     <dt>Play</dt><dd>Play any cards from your hand, one at a time.</dd>
     <dt>Roll</dt><dd>Roll 1 die, plus 1 for each club you played. Each pip is a coin.</dd>
     <dt>Invest</dt><dd>If you like, put one rolled die in a region on your side. It stays there all game and gives no coins. You can invest five at most, and can’t roll them again.</dd>
     <dt>Buy</dt><dd>Buy one card. It goes to your discard pile and joins your deck. If you buy nothing, box one market card.</dd>
     <dt>Clean up</dt><dd>Discard everything and draw five. Unspent coins are lost.</dd>
-    <dt>Regions</dt><dd>Each pair of columns belongs to a suit. If your pips there beat your rival’s, you lead it, and cards of that suit cost you 2 less, Aces and face cards too.</dd>
-    <dt>The end</dt><dd>When a market space can’t be refilled, finish the round. Leading more regions scores 1 extra point. If points are tied, the smaller deck wins.</dd>
+    <dt>Regions</dt><dd>Each pair of columns belongs to a suit. If your pips there beat your rival’s, you lead it, and cards of that suit cost you 2 less, Aces and face cards too. Each region you lead at the end scores 1 point.</dd>
+    <dt>The end</dt><dd>When a market space can’t be refilled, finish the round. Add 1 point for each region you lead to the points on your Jacks, Queens and Kings. If points are tied, the smaller deck wins.</dd>
     <dt>Boxing</dt><dd>A boxed card is out of the game. You can’t box below six cards.</dd>
   </dl>
   <h3>The cards</h3>
@@ -257,7 +257,7 @@ THE SOFTWARE.</pre></details>
 (function (root) {
 'use strict';
 const SUITS = 'DHSC', COST = { 1: 8, 11: 8, 12: 11, 13: 14 };
-const RULES = { discount: 2, secondCoin: 1, maxInvest: 5, minDeck: 6, majority: 1 };
+const RULES = { discount: 2, secondCoin: 1, maxInvest: 5, minDeck: 6, region: 1 };
 const rank = c => c % 13 + 1, suit = c => SUITS[c / 13 | 0], card = (r, s) => SUITS.indexOf(s) * 13 + r - 1;
 const isStarter = c => { const r = rank(c); return r >= 2 && r <= 4; };
 const isFace = c => rank(c) > 10, points = c => Math.max(0, rank(c) - 10);
@@ -363,7 +363,7 @@ function act(S, a) {
 function score(S) {
   const face = S.pl.map(P => owned(P).reduce((n, c) => n + points(c), 0));
   const regions = [0, 1].map(p => [...SUITS].filter(s => leads(S, p, s)).length);
-  const bonus = [0, 1].map(p => regions[p] > regions[1 - p] ? RULES.majority : 0);
+  const bonus = [0, 1].map(p => regions[p] * RULES.region);
   const cards = S.pl.map(size), total = [0, 1].map(p => face[p] + bonus[p]);
   const d = total[0] - total[1] || cards[1] - cards[0];
   return { face, regions, bonus, cards, total, winner: d > 0 ? 0 : d < 0 ? 1 : -1, tiebreak: total[0] === total[1] };
@@ -424,9 +424,9 @@ function planMove(S, P0) {           // one move by a fixed plan
   if (!S.bought && !S.boxedMarket) { const i = S.mk.findIndex(c => c != null); if (i >= 0) return { t: 'boxMarket', i }; }
   return { t: 'end' };
 }
-// Easy: plays the same cards but shops on impulse and rarely invests.
+// Easy: plays the same cards but shops on impulse and invests three dice at most.
 function easyMove(S) {
-  const p = cur(S), P = S.pl[p], m = planMove(S, { ...BEST, inv: 1, sw: 10, swK: 14 });
+  const p = cur(S), P = S.pl[p], m = planMove(S, { ...BEST, inv: 3, sw: 10, swK: 14 });
   if (S.phase === 'shop' && (m.t === 'buy' || m.t === 'boxMarket')) {
     const ok = S.mk.map((c, i) => i).filter(i => legal(S, { t: 'buy', i }));
     if (ok.length && Math.random() < .6) return { t: 'buy', i: ok[Math.random() * ok.length | 0] };
@@ -914,8 +914,8 @@ function coach() {
     return t === 2 ? 'Same again. A card you buy goes to your discard pile, and comes up after you shuffle.' : '';
   }
   if (S.phase !== 'shop') return '';
-  if (die != null) return 'Lead a region by having more pips there than your rival. Then its suit costs you 2 less.';
-  if (!S.bought && !S.boxedMarket && !S.invested && t <= 3 && canInvest()) return t === 1 ? 'Gold prices are ones you can afford. Or click your die to invest it: fewer coins now, cheaper cards later.' : 'Investing early pays off for longer. Try it when a suit you like is on sale.';
+  if (die != null) return 'Lead a region by having more pips there than your rival. Then its suit costs you 2 less, and it scores 1 point at the end.';
+  if (!S.bought && !S.boxedMarket && !S.invested && t <= 3 && canInvest()) return t === 1 ? 'Gold prices are ones you can afford. Or click your die to invest it: fewer coins now, but cheaper cards later and a point if you still lead at the end.' : 'Investing early pays off for longer. Try it when a suit you like is on sale.';
   if (S.bought && t === 1) return 'Your new card is in your discard pile. End your turn to draw five more.';
   return '';
 }
@@ -1003,7 +1003,7 @@ function ending() {
   const r = G.S.result, w = r.winner; if (!G.t1) { G.t1 = Date.now(); if (G.mode !== 'two') { const x = prefs.wins[G.mode] = prefs.wins[G.mode] || [0, 0]; if (w === G.human) x[0]++; else x[1]++; keep(); } (G.mode === 'two' || w === G.human || w < 0 ? sfx.win : sfx.lose)(); } save();
   $('dEndT').textContent = w < 0 ? 'A shared win' : who(w) === 'You' ? 'You win!' : who(w) + ' wins';
   const row = (t, f) => `<tr><td>${t}</td><td>${f(0)}</td><td>${f(1)}</td></tr>`;
-  $('endB').innerHTML = `<table><tr><th></th><th>${who(0)}</th><th>${who(1)}</th></tr>${row('Jacks, Queens and Kings', p => r.face[p])}${row('Regions led', p => r.regions[p])}${row('Point for more regions', p => r.bonus[p])}${row('<b>Points</b>', p => `<b>${r.total[p]}</b>`)}${row('Cards in deck', p => r.cards[p])}${row('Turns without a buy', p => G.stats[p].dead)}</table>${r.tiebreak ? `<p>Points were level, so ${w < 0 ? 'the win is shared.' : 'the smaller deck wins.'}</p>` : ''}`;
+  $('endB').innerHTML = `<table><tr><th></th><th>${who(0)}</th><th>${who(1)}</th></tr>${row('Jacks, Queens and Kings', p => r.face[p])}${row('Regions led, 1 point each', p => r.bonus[p])}${row('<b>Points</b>', p => `<b>${r.total[p]}</b>`)}${row('Cards in deck', p => r.cards[p])}${row('Turns without a buy', p => G.stats[p].dead)}</table>${r.tiebreak ? `<p>Points were level, so ${w < 0 ? 'the win is shared.' : 'the smaller deck wins.'}</p>` : ''}`;
   $('bCopy').textContent = 'Copy game record'; $('rec').hidden = true; if (!$('dEnd').open) $('dEnd').showModal();
 }
 
